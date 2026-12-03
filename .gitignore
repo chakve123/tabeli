@@ -1,0 +1,15 @@
+# პერსონალური მონაცემები – GitHub-ზე არასდროს
+backups/
+logs/
+uploads/
+output.json
+token.txt
+*.xlsx
+*.xls
+~$*
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
