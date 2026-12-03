@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+<meta charset="utf-8">
+<title>ტაბელის ატვირთვა</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<style>
+  :root { --bg:#f4f6f9; --card:#fff; --text:#1f2933; --muted:#6b7785; --line:#dde3ea;
+          --accent:#1f6feb; --ok:#1a7f37; --warn:#9a6700; --err:#cf222e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Segoe UI", "Sylfaen", "Noto Sans Georgian", sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 860px; margin: 32px auto; padding: 0 16px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px; margin-bottom:16px; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+  label { display:block; font-size:13px; color:var(--muted); margin-bottom:5px; }
+  input[type=text], input[type=password], select, input[type=file] {
+    width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:7px; font:inherit; background:#fff; }
+  .full { grid-column: 1 / -1; }
+  .check { display:flex; align-items:center; gap:8px; font-size:14px; color:var(--text); margin:0; }
+  .actions { display:flex; gap:10px; margin-top:18px; }
+  button { padding:10px 18px; border-radius:7px; border:1px solid var(--accent); font:inherit; cursor:pointer;
+           background:var(--accent); color:#fff; }
+  button.secondary { background:#fff; color:var(--accent); }
+  button:disabled { opacity:.5; cursor:default; }
+  #orgBox { display:none; }
+  #result { display:none; }
+  #result h2 { font-size:17px; margin:0 0 10px; }
+  #result.ok { border-left:5px solid var(--ok); } #result.warn { border-left:5px solid var(--warn); }
+  #result.error { border-left:5px solid var(--err); }
+  #result ul { margin:0; padding-left:20px; font-size:14px; } #result li { margin:3px 0; }
+  .muted { color:var(--muted); font-size:13px; }
+  #log { background:#0d1117; color:#d1d9e0; font-family: Consolas, monospace; font-size:12.5px; border-radius:8px;
+         padding:12px; height:340px; overflow:auto; white-space:pre-wrap; margin:0; }
+  .spin { display:inline-block; width:12px; height:12px; border:2px solid var(--line); border-top-color:var(--accent);
+          border-radius:50%; animation:s 1s linear infinite; vertical-align:-1px; margin-right:6px; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  footer { color:var(--muted); font-size:12px; text-align:center; margin: 8px 0 24px; }
+  @media (max-width: 600px) {
+    main { margin: 12px auto; padding: 0 10px; }
+    .grid { grid-template-columns: 1fr; }
+    .card { padding: 14px; }
+    h1 { font-size: 19px; }
+    .actions { flex-direction: column; }
+    button { width: 100%; padding: 13px; }
+    #log { height: 260px; font-size: 11.5px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>ტაბელის ატვირთვა – მინიმალური ხელფასის პორტალი</h1>
+  <p class="sub">შეავსე ველები, აირჩიე თვე და Excel ფაილი. ყველაფერი ხდება შენს ბრაუზერში:
+    პაროლი და მონაცემები პირდაპირ სამინისტროს პორტალზე მიდის და არსად ინახება.</p>
+
+  <form id="f" class="card" autocomplete="on">
+    <div class="grid">
+      <div><label for="user">მომხმარებელი</label><input type="text" id="user" autocomplete="username" required></div>
+      <div><label for="password">პაროლი</label><input type="password" id="password" autocomplete="current-password" required></div>
+      <div class="full" id="orgBox"><label for="org">ორგანიზაცია</label><select id="org"></select></div>
+      <div><label for="year">წელი</label><select id="year"></select></div>
+      <div><label for="month">თვე</label><select id="month"></select></div>
+      <div class="full"><label for="file">Excel ფაილი (ტაბელი, .xlsx)</label><input type="file" id="file" accept=".xlsx" required></div>
+      <div class="full"><label for="only">მხოლოდ ეს პირადი ნომრები (არასავალდებულო; ცარიელი = ყველა Excel-იდან)</label>
+        <input type="text" id="only" placeholder="მაგ. 59001096647, 01024034058"></div>
+      <div class="full"><label class="check"><input type="checkbox" id="dry">
+        მხოლოდ შემოწმება – Excel-ს და პორტალთან შესაბამისობას ამოწმებს, პორტალზე არაფერს ცვლის</label></div>
+    </div>
+    <div class="actions">
+      <button type="submit" id="go">ატვირთვა</button>
+      <button type="button" class="secondary" id="dlLog" disabled>ჟურნალის ჩამოტვირთვა</button>
+    </div>
+  </form>
+
+  <section id="result" class="card"><h2 id="rtitle"></h2><ul id="ritems"></ul><p class="muted" id="rnote"></p></section>
+
+  <section class="card">
+    <div class="muted" id="state" style="margin-bottom:8px">მზადაა</div>
+    <pre id="log"></pre>
+  </section>
+  <footer>ატვირთვისას ეს გვერდი არ დახურო და ტელეფონის ეკრანი არ ჩააქრო.</footer>
+</main>
+
+<script src="xlsx.full.min.js"></script>
+<script src="tabeli-core.js"></script>
+<script>
+"use strict";
+const API = "https://minwage-api.moh.gov.ge";
+const PAGE_SIZE = 100, MAX_PAGES = 100, TIMEOUT_MS = 30000;
+const MONTHS = ["იანვარი", "თებერვალი", "მარტი", "აპრილი", "მაისი", "ივნისი",
+                "ივლისი", "აგვისტო", "სექტემბერი", "ოქტომბერი", "ნოემბერი", "დეკემბერი"];
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const pad2 = (n) => String(n).padStart(2, "0");
+
+// ---------------- ჟურნალი ----------------
+let logLines = [], running = false;
+function log(line = "") {
+  logLines.push(line);
+  const el = $("log");
+  el.textContent += line + "\n";
+  el.scrollTop = el.scrollHeight;
+}
+function setBusy(b, text) {
+  running = b;
+  $("go").disabled = b;
+  $("state").innerHTML = b ? '<span class="spin"></span>' : "";
+  $("state").append(text);
+}
+function download(name, text, type = "application/json") {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: type + ";charset=utf-8" }));
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+function showResult(status, title, items = [], note = "") {
+  const box = $("result");
+  box.className = "card " + status;
+  box.style.display = "block";
+  $("rtitle").textContent = title;
+  $("ritems").replaceChildren(...items.map((t) => { const li = document.createElement("li"); li.textContent = t; return li; }));
+  $("rnote").textContent = note;
+  log(""); log("=".repeat(50)); log(title); items.forEach((t) => log("   - " + t));
+}
+class Stop extends Error {}
+
+// ---------------- პორტალის API ----------------
+let session = { user: null, token: null, orgs: null };
+
+function tokenExp(t) {
+  try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).exp; } catch { return null; }
+}
+function tokenValid(t) { const e = t && tokenExp(t); return !!e && e - 300 > Date.now() / 1000; }
+
+async function api(method, path, { params, json, form } = {}) {
+  let url = API + path;
+  if (params) url += "?" + new URLSearchParams(Object.entries(params).filter(([, v]) => v !== null && v !== undefined));
+  const headers = { Accept: "application/json" };
+  if (session.token) headers.Authorization = "Bearer " + session.token;
+  let body;
+  if (json !== undefined) { headers["Content-Type"] = "application/json"; body = JSON.stringify(json); }
+  if (form) { body = new FormData(); Object.entries(form).forEach(([k, v]) => body.append(k, v)); }
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  let resp;
+  try {
+    resp = await fetch(url, { method, headers, body, signal: ctrl.signal, cache: "no-store" });
+  } catch (e) {
+    throw new Error(e.name === "AbortError" ? "სერვერმა 30 წამში არ უპასუხა" : "პორტალთან კავშირი ვერ დამყარდა (ინტერნეტი?)");
+  } finally { clearTimeout(timer); }
+
+  const newToken = resp.headers.get("AccessToken"); // პორტალი ასე ანახლებს ტოკენს
+  if (newToken) session.token = newToken;
+  const text = await resp.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!resp.ok) {
+    const msgs = data && data.errors && (data.errors.messages || data.errors.Messages);
+    const msg = Array.isArray(msgs) ? msgs.join("; ") : (data && data.title) || String(text).slice(0, 200);
+    const err = new Error(`${resp.status}: ${msg}`);
+    err.status = resp.status;
+    throw err;
+  }
+  return data;
+}
+
+async function login(user, password) {
+  if (session.user === user && tokenValid(session.token)) return; // უკვე შესულია
+  session = { user: null, token: null, orgs: null };
+  let data;
+  try {
+    data = await api("POST", "/api/Auth", { form: { userName: user, password } });
+  } catch (e) {
+    throw new Stop(`ავტორიზაცია ვერ მოხერხდა – შეამოწმე მომხმარებელი და პაროლი (${e.message})`);
+  }
+  if (!session.token && data && data.token) session.token = data.token;
+  if (!session.token) throw new Stop("ავტორიზაცია ვერ მოხერხდა: პორტალმა ტოკენი არ დააბრუნა");
+  session.user = user;
+}
+
+/** ორგანიზაციები, რომლებზეც მომხმარებელს წვდომა აქვს: [{id, name}] */
+async function loadOrgs() {
+  if (session.orgs) return session.orgs;
+  let list = [];
+  try { list = await api("GET", "/api/Organizations/GetOrganizationsForSelect"); } catch (e) {
+    log(`⚠ ორგანიზაციების სია ვერ მივიღე (${e.message}) – ვაგრძელებ ორგანიზაციის მითითების გარეშე`);
+  }
+  if (list && !Array.isArray(list) && Array.isArray(list.data)) list = list.data;
+  session.orgs = (Array.isArray(list) ? list : []).map((o) => ({
+    id: o.id ?? o.value ?? o.organizationId ?? o.Id,
+    name: o.name ?? o.label ?? o.organizationName ?? o.text ?? o.Name ?? String(o.id ?? o.value ?? ""),
+  })).filter((o) => o.id);
+  return session.orgs;
+}
+
+function chooseOrg(orgs) {
+  const box = $("orgBox"), sel = $("org");
+  if (orgs.length <= 1) { box.style.display = "none"; return orgs[0] || null; }
+  const key = orgs.map((o) => o.id).join(",");
+  if (sel.dataset.key !== key) { // სიას ერთხელ ვავსებთ – არჩევანი არ უნდა დაიკარგოს
+    sel.dataset.key = key;
+    sel.replaceChildren(new Option("– აირჩიე –", ""), ...orgs.map((o) => new Option(o.name, o.id)));
+    const saved = localStorage.getItem("tabeli.org");
+    if (saved && orgs.some((o) => o.id === saved)) sel.value = saved;
+  }
+  box.style.display = "block";
+  const chosen = orgs.find((o) => o.id === sel.value);
+  if (!chosen) throw new Stop("შენს მომხმარებელს რამდენიმე ორგანიზაცია აქვს – აირჩიე ორგანიზაცია და დააჭირე ღილაკს თავიდან");
+  localStorage.setItem("tabeli.org", chosen.id);
+  return chosen;
+}
+
+async function fetchAllEmployees(year, month, orgId) {
+  const employees = [], seenFirst = new Set();
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const res = await api("GET", "/api/TimeSheets", {
+      params: { pageIndex: page, pageSize: PAGE_SIZE, year, month, OrganizationIds: orgId },
+    });
+    const data = (res && res.data) || [];
+    if (!data.length) break;
+    const firstKey = JSON.stringify(data[0]);
+    if (seenFirst.has(firstKey)) { log("⚠ სერვერმა იგივე გვერდი დააბრუნა – ვჩერდები"); break; }
+    seenFirst.add(firstKey);
+    employees.push(...data);
+    log(`📄 გვერდი ${page}: ${data.length} თანამშრომელი (სულ ${employees.length})`);
+    if (data.length < PAGE_SIZE) break;
+  }
+  return employees;
+}
+
+// ---------------- გაგზავნა (callmethod.py) ----------------
+async function sendAll(records, backups) {
+  const succeededIds = new Set(), failed = [];
+  let created = 0, updated = 0;
+  for (let i = 0; i < records.length; i++) {
+    const emp = records[i];
+    const name = `${emp.firstName} ${emp.lastName}`;
+    log(`➡ [${i + 1}/${records.length}] ${name} (${emp.personalId})`);
+    let current;
+    try {
+      current = await api("GET", "/api/TimeSheets/getByContractId",
+                          { params: { month: emp.month, year: emp.year, contractId: emp.contractId } });
+    } catch (e) { log(`   ❌ GET: ${e.message}`); failed.push([name, `GET: ${e.message}`]); continue; }
+    if (Array.isArray(current)) current = current[0] || null;
+    if (!current || typeof current !== "object") {
+      log("   ❌ GET-მა ტაბელი/შაბლონი არ დააბრუნა"); failed.push([name, "GET-მა ტაბელი არ დააბრუნა"]); continue;
+    }
+    if (current.contractId !== emp.contractId || current.personalId !== emp.personalId) {
+      log("   ❌ GET-მა სხვა თანამშრომლის/კონტრაქტის ჩანაწერი დააბრუნა – ვტოვებ");
+      failed.push([name, "GET პასუხი არ ემთხვევა კონტრაქტს/პირად ნომერს"]); continue;
+    }
+    if (current.submitted) {
+      log("   ⚠ ტაბელი პორტალზე უკვე დადასტურებულია (submitted) – არ ვცვლი");
+      failed.push([name, "უკვე დადასტურებულია (submitted) – პორტალი ცვლილებას არ უშვებს"]); continue;
+    }
+    const isNew = !current.id;
+    backups.push({ personalId: emp.personalId, name, contractId: emp.contractId, year: emp.year, month: emp.month,
+                   savedAt: new Date().toISOString(), before: current });
+
+    const payload = Object.assign({}, current);
+    for (const f of TabeliCore.DATA_FIELDS) payload[f] = emp[f];
+    payload.submitted = false;
+    if (payload.comments == null) payload.comments = [];
+
+    try {
+      await api("PUT", "/api/TimeSheets", { json: payload });
+      log(`   ✅ ${isNew ? "შეიქმნა" : "განახლდა"}`);
+      succeededIds.add(emp.personalId);
+      isNew ? created++ : updated++;
+    } catch (e) {
+      log(`   ❌ PUT: ${e.message}`); failed.push([name, `PUT: ${e.message}`]);
+    }
+    await sleep(1000);
+  }
+  return { succeededIds, failed, created, updated };
+}
+
+// ---------------- შემოწმება (verify.py) ----------------
+async function verifyAll(records) {
+  const bad = [];
+  for (let i = 0; i < records.length; i++) {
+    const o = records[i];
+    try {
+      let g = await api("GET", "/api/TimeSheets/getByContractId",
+                        { params: { month: o.month, year: o.year, contractId: o.contractId } });
+      if (Array.isArray(g)) g = g[0] || {};
+      const problems = TabeliCore.compareRecord(g || {}, o);
+      if (problems.length) bad.push([o, problems]);
+    } catch (e) { bad.push([o, [`GET: ${e.message}`]]); }
+    if ((i + 1) % 10 === 0) log(`   🔎 შემოწმდა ${i + 1}/${records.length}`);
+    await sleep(300);
+  }
+  return bad;
+}
+
+// ---------------- მთავარი პროცესი ----------------
+async function run(p) {
+  const period = `${MONTHS[p.month - 1]} ${p.year}`;
+  const tag = `${p.year}-${pad2(p.month)}_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}`;
+  const backups = [];
+  log(`📅 პერიოდი: ${period}${p.dry ? "  (მხოლოდ შემოწმება – პორტალზე არაფერი შეიცვლება)" : ""}`);
+  log(`📂 ფაილი: ${p.file.name}`);
+
+  const m = p.file.name.match(/(\d{4})-(\d{2})\.xlsx$/i);
+  if (m && (+m[1] !== p.year || +m[2] !== p.month)) {
+    return showResult("error", "❌ ფაილი სხვა თვისაა",
+      [`ფაილის სახელში წერია ${m[1]}-${m[2]}, არჩეულია ${p.year}-${pad2(p.month)}. შეამოწმე წელი/თვე ან ფაილი.`]);
+  }
+
+  // 1) Excel – შეცდომისას პორტალს არ მივმართავთ
+  log("🔍 Excel-ის შემოწმება...");
+  let { rows, errors } = TabeliCore.readExcel(XLSX, new Uint8Array(await p.file.arrayBuffer()), p.year, p.month);
+  if (errors.length) {
+    return showResult("error", `❌ Excel-ში ნაპოვნია ${errors.length} შეცდომა – პორტალზე არაფერი გაიგზავნა. ` +
+                               "გაასწორე ფაილი და ატვირთე თავიდან.", errors);
+  }
+  log(`✅ Excel სწორია: ${rows.length} თანამშრომელი, ჯამები ემთხვევა`);
+
+  if (p.only.size) {
+    const missing = [...p.only].filter((pid) => !rows.some((r) => r.personal_id === pid));
+    if (missing.length) return showResult("error", "❌ მითითებული პირადი ნომერი Excel-ში ვერ მოიძებნა", missing);
+    rows = rows.filter((r) => p.only.has(r.personal_id));
+    log(`🎯 მხოლოდ ${rows.length} თანამშრომელი: ${[...p.only].join(", ")}`);
+  }
+
+  // 2) ავტორიზაცია და ორგანიზაცია
+  log("🔐 პორტალზე შესვლა...");
+  await login(p.user, p.password);
+  log("✅ ავტორიზაცია წარმატებულია");
+  const org = chooseOrg(await loadOrgs());
+  if (org) log(`🏥 ორგანიზაცია: ${org.name}`);
+
+  // 3) თანამშრომლები და დაკავშირება
+  const employees = await fetchAllEmployees(p.year, p.month, org ? org.id : null);
+  log(`👥 პორტალზე ${employees.length} თანამშრომელია (${period})`);
+  const { records, notFound, empty, errors: matchErrors } = TabeliCore.matchRows(rows, employees, p.year, p.month);
+  if (matchErrors.length) {
+    return showResult("error", `❌ ერთ პირად ნომერზე რამდენიმე კონტრაქტი (${matchErrors.length}) – პორტალზე არაფერი გაიგზავნა.`, matchErrors);
+  }
+  const problems = notFound.map((r) => `პორტალზე ვერ მოიძებნა – Excel-ის სტრიქონი ${r.excel_row}, პირადი ${r.personal_id}`);
+  const notes = empty.map((r) => `ცარიელი სტრიქონი (დღეები არ აქვს), გამოტოვდა – სტრიქონი ${r.excel_row}, პირადი ${r.personal_id}`);
+  log(`🔗 გასაგზავნად მზადაა: ${records.length}, პორტალზე ვერ მოიძებნა: ${notFound.length}, ცარიელი: ${empty.length}`);
+
+  if (p.dry) {
+    return showResult(problems.length ? "warn" : "ok",
+      `🔍 შემოწმება დასრულდა: ${records.length} თანამშრომელი მზადაა გასაგზავნად (პორტალზე არაფერი შეცვლილა)`,
+      [...problems, ...notes]);
+  }
+
+  // 4) გაგზავნა
+  log(""); log(`📤 გაგზავნა (${records.length} თანამშრომელი)...`);
+  let res;
+  try {
+    res = await sendAll(records, backups);
+  } finally {
+    // სარეზერვო ასლი: პორტალის მდგომარეობა ცვლილებამდე – ყოველთვის ვინახავთ
+    if (backups.length) download(`ტაბელი_სარეზერვო_${tag}.json`, JSON.stringify(backups, null, 2));
+  }
+  problems.push(...res.failed.map(([n, why]) => `${n}: ${why}`));
+
+  // 5) შედარება
+  const sent = records.filter((r) => res.succeededIds.has(r.personalId));
+  log(""); log(`🔎 შემოწმება: პორტალიდან ხელახლა ვკითხულობ ${sent.length} ტაბელს...`);
+  const bad = await verifyAll(sent);
+  problems.push(...bad.map(([o, pr]) => `${o.firstName} ${o.lastName} (${o.personalId}) – პორტალზე არ ემთხვევა: ${pr.join("; ")}`));
+
+  const okCount = sent.length - bad.length;
+  let title = `${problems.length ? "⚠" : "✅"} ${period}: შევიდა და შემოწმდა ${okCount} / ${rows.length} ` +
+              `(შეიქმნა ${res.created}, განახლდა ${res.updated})`;
+  if (problems.length) title += ` – ყურადსაღებია ${problems.length}`;
+  showResult(problems.length ? "warn" : "ok", title, [...problems, ...notes],
+             backups.length ? "სარეზერვო ასლი (ცვლილებამდე მდგომარეობა) ჩამოიტვირთა Downloads საქაღალდეში." : "");
+}
+
+// ---------------- ფორმა ----------------
+(function initForm() {
+  const now = new Date();
+  let y = now.getFullYear(), m = now.getMonth(); // წინა თვე
+  if (m === 0) { m = 12; y -= 1; }
+  for (let v = now.getFullYear() - 2; v <= now.getFullYear() + 1; v++) $("year").add(new Option(v, v, false, v === y));
+  MONTHS.forEach((name, i) => $("month").add(new Option(`${pad2(i + 1)} – ${name}`, i + 1, false, i + 1 === m)));
+  $("user").value = localStorage.getItem("tabeli.user") || "";
+})();
+
+window.addEventListener("beforeunload", (e) => { if (running) { e.preventDefault(); e.returnValue = ""; } });
+
+$("dlLog").addEventListener("click", () => download(`ტაბელი_ჟურნალი_${Date.now()}.txt`, logLines.join("\n"), "text/plain"));
+
+$("f").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  if (running) return;
+  const file = $("file").files[0];
+  if (!file) return;
+  const user = $("user").value.trim(), password = $("password").value;
+  const year = +$("year").value, month = +$("month").value, dry = $("dry").checked;
+  const onlyText = $("only").value.trim();
+  const only = new Set(onlyText.split(/[\s,;]+/).map((s) => s.replace(/^#/, "")).filter(Boolean));
+  if ([...only].some((s) => !/^\d{11}$/.test(s))) { alert("პირადი ნომერი უნდა იყოს 11 ციფრი"); return; }
+  if (!/\.xlsx$/i.test(file.name)) { alert("აირჩიე Excel ფაილი (.xlsx)"); return; }
+  const period = MONTHS[month - 1] + " " + year;
+  if (!dry && !confirm(`ტაბელი აიტვირთება პორტალზე: ${period}\nფაილი: ${file.name}\n` +
+                       (only.size ? `მხოლოდ: ${[...only].join(", ")}` : "ყველა თანამშრომელი") + "\n\nგავაგრძელო?")) return;
+
+  localStorage.setItem("tabeli.user", user);
+  $("result").style.display = "none";
+  $("log").textContent = ""; logLines = [];
+  setBusy(true, dry ? "მიმდინარეობს შემოწმება..." : "მიმდინარეობს ატვირთვა... (გვერდი არ დახურო)");
+  let wakeLock = null;
+  try { wakeLock = await navigator.wakeLock?.request("screen"); } catch { /* არ არის მხარდაჭერილი */ }
+  try {
+    await run({ user, password, year, month, dry, only, file });
+  } catch (e) {
+    if (e instanceof Stop) showResult("error", "❌ " + e.message);
+    else { log(String(e && e.stack || e)); showResult("error", "❌ შეცდომა: " + (e && e.message || e)); }
+  } finally {
+    try { await wakeLock?.release(); } catch { /* */ }
+    setBusy(false, "დასრულდა");
+    $("dlLog").disabled = false;
+  }
+});
+</script>
+</body>
+</html>
